@@ -1,32 +1,40 @@
-// 👉 Render Live Backend URL (Base API URL)
-const API_URL = "https://smart-crop-backend-0qon.onrender.com/api";
+const API_URL = `${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api`;
 
-// Handle Register & Login requests to Backend
-export const authenticateUser = async (endpoint, credentials) => {
+const request = async (path, body) => {
+  let response;
   try {
-    const response = await fetch(`${API_URL}/auth/${endpoint}`, {
+    response = await fetch(`${API_URL}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(credentials),
+      body: JSON.stringify(body),
     });
-    return await response.json();
   } catch (error) {
-    console.error("Auth error:", error);
-    return { error: "Network error. Make sure backend server is running." };
+    console.error(`Request failed for ${path}:`, error);
+    return { error: "Cannot reach the server. Check that the backend is running." };
   }
+
+  let result;
+  try {
+    result = await response.json();
+  } catch (error) {
+    console.error(`Invalid JSON response from ${path}:`, error);
+    return { error: "The server returned an invalid response." };
+  }
+
+  if (!response.ok && !result.error) {
+    return { error: `Request failed with status ${response.status}.` };
+  }
+  return result;
 };
 
-// Handle Checkout & Order submission to Backend Database
-export const submitOrder = async (orderData) => {
-  try {
-    const response = await fetch(`${API_URL}/orders/checkout`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(orderData),
-    });
-    return await response.json();
-  } catch (error) {
-    console.error("Checkout error:", error);
-    return { error: "Network error during checkout." };
-  }
-};
+export const authenticateUser = (endpoint, credentials) =>
+  request(`/auth/${endpoint}`, credentials);
+
+export const submitOrder = (orderData) =>
+  request("/orders/checkout", orderData);
+
+export const createPaymentOrder = (amount) =>
+  request("/payment/create-order", { amount });
+
+export const askVoiceAssistant = (transcript, language) =>
+  request("/assistant/voice", { transcript, language });

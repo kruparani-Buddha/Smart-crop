@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import './App.css';
-import { authenticateUser, submitOrder } from './services/api';
+import { askVoiceAssistant, authenticateUser, createPaymentOrder, submitOrder } from './services/api';
 
 // Translations Database
 const translations = {
@@ -153,7 +153,7 @@ const productsData = {
       te: { title: "NPK 19-19-19 ఎరువులు", desc: "అన్ని రకాల పంటలకు సరిసమాన పోషకాలు." },
       hi: { title: "एनपीके 19-19-19 उर्वरक", desc: "सभी फसलों के लिए संतुलित पोषक तत्व।" }
     },
-    { id: "f2", price: 280, img: "https://katyayanikrishidirect.com/cdn/shop/files/Dr_Neem_50000_64569b8f-6db1-4b16-aaa6-3d7412ad6e24.webp?v=1752905521",
+    { id: "f2", price: 280, img: "/neem-oil.jpg",
       en: { title: "Neem Oil Pesticide (10000 PPM)", desc: "100% Organic pest control liquid." },
       te: { title: "వేప నూనె పురుగుమందు", desc: "100% సేంద్రీయ తెగుళ్ల నివారిణి." },
       hi: { title: "नीम तेल कीटनाशक", desc: "100% जैविक कीट नियंत्रण तरल।" }
@@ -312,6 +312,7 @@ export default function App() {
   const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");
   const [authMessage, setAuthMessage] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState("");
   const [voiceStatus, setVoiceStatus] = useState("");
   const [assistantReply, setAssistantReply] = useState("Hello! Ask me anything about farming or store products.");
@@ -346,17 +347,22 @@ export default function App() {
 
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
-    if (mobile.length !== 10) {
+    if (!/^\d{10}$/.test(mobile)) {
       setAuthMessage("Please enter valid 10-digit number.");
       return;
     }
+    if (password.length < 6) {
+      setAuthMessage("Password must be at least 6 characters.");
+      return;
+    }
+
     const endpoint = authMode === "login" ? "login" : "register";
-    const result = await authenticateUser(endpoint, { mobile, password });
-    
-    if (result.error) {
-      setAuthMessage(result.error);
-    } else {
-      setAuthMessage(result.message);
+    setAuthLoading(true);
+    try {
+      const result = await authenticateUser(endpoint, { mobile, password });
+      setAuthMessage(result.error || result.message || "The server returned no confirmation.");
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -383,21 +389,14 @@ export default function App() {
 
     if (method === "razorpay") {
       try {
-        const res = await fetch("https://smart-crop-backend-0qon.onrender.com/api/payment/create-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: totalAmount })
-        });
-        
-        if (!res.ok) {
-          setCheckoutMessage("Server error while creating order.");
+        const order = await createPaymentOrder(totalAmount);
+        if (order.error) {
+          setCheckoutMessage(order.error);
           return;
         }
 
-        const order = await res.json();
-
         const options = {
-          key: "rzp_test_TrldfZZ2ZgqoCG", // Your test key ID
+          key: order.key,
           amount: order.amount,
           currency: order.currency,
           name: "Smart Crop Store",
@@ -413,8 +412,8 @@ export default function App() {
             };
             
             const saveRes = await submitOrder(orderData);
-            setCheckoutMessage(saveRes.message || "Payment successful!");
-            setCart([]);
+            setCheckoutMessage(saveRes.error || saveRes.message || "Payment successful!");
+            if (!saveRes.error) setCart([]);
           },
           theme: { color: "#2E7D32" }
         };
@@ -426,7 +425,8 @@ export default function App() {
           setCheckoutMessage("Razorpay SDK failed to load.");
         }
       } catch (err) {
-        setCheckoutMessage("Error launching Razorpay checkout.");
+        console.error("Razorpay checkout error:", err);
+        setCheckoutMessage("Could not launch Razorpay checkout.");
       }
     } else {
       const orderData = {
@@ -436,7 +436,7 @@ export default function App() {
         paymentMethod: "cod"
       };
       const result = await submitOrder(orderData);
-      setCheckoutMessage(result.message || "Order placed successfully!");
+      setCheckoutMessage(result.error || result.message || "The server returned no confirmation.");
       if (!result.error) {
         setCart([]);
       }
@@ -446,7 +446,7 @@ export default function App() {
   const handleVoiceAssistant = () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert("Speech recognition is not supported in this browser. Please use Google Chrome.");
+      setVoiceStatus("Voice recognition is not supported in this browser. Try Chrome.");
       return;
     }
 
@@ -456,60 +456,38 @@ export default function App() {
       recognition.continuous = false;
       recognition.interimResults = false;
 
-      setVoiceStatus(currentLang === "te" ? "వింటోంది..." : currentLang === "hi" ? "सुन रहा है..." : "Listening...");
+      const listeningMessage = "Listening...";
+      setVoiceStatus(listeningMessage);
 
-      recognition.onresult = (event) => {
+      recognition.onresult = async (event) => {
         try {
           const speechText = event.results[0][0].transcript.toLowerCase().trim();
-          console.log("Voice heard:", speechText);
-
-          let reply = "";
-          if (speechText.includes("hi") || speechText.includes("hello") || speechText.includes("హలో") || speechText.includes("नमस्ते")) {
-            reply = "Hello! I am your Smart Crop AI assistant. Ask me anything about crops, fertilizers, or store items!";
-          } else if (speechText.includes("how are you") || speechText.includes("ela unnav")) {
-            reply = "I'm doing great, ready to help your farm thrive today!";
-          } else if (speechText.includes("what is this store") || speechText.includes("smart crop store")) {
-            reply = "Smart Crop Store is your digital agricultural hub for quality seeds, organic fertilizers, and modern farming machinery.";
-          } else if (speechText.includes("price") || speechText.includes("cost") || speechText.includes("rate")) {
-            reply = "You can view detailed pricing for all items under their respective category cards on the dashboard.";
-          } else if (speechText.includes("location") || speechText.includes("address") || speechText.includes("where")) {
-            reply = "We operate online to deliver farming essentials straight to your doorstep!";
-          } else if (speechText.includes("help") || speechText.includes("support")) {
-            reply = "You can ask me to navigate categories (seeds, fertilizers, machines, waste) or ask general farming questions.";
-          } 
-          // Category Navigation
-          else if (speechText.includes("seed") || speechText.includes("విత్తనాలు") || speechText.includes("बीज")) {
-            setCurrentCategory("seeds");
-            reply = currentLang === "te" ? "విత్తనాలు చూపించబడుతున్నాయి" : "Showing Seeds category for you.";
-          } else if (speechText.includes("fertilizer") || speechText.includes("ఎరువులు") || speechText.includes("उर्वरक")) {
-            setCurrentCategory("fertilizers");
-            reply = currentLang === "te" ? "ఎరువులు చూపించబడుతున్నాయి" : "Showing Fertilizers category.";
-          } else if (speechText.includes("machine") || speechText.includes("యంత్రాలు") || speechText.includes("मशीन")) {
-            setCurrentCategory("machines");
-            reply = currentLang === "te" ? "యంత్రాలు చూపించబడుతున్నాయి" : "Showing Machines category.";
-          } else if (speechText.includes("waste") || speechText.includes("వ్యర్థాల") || speechText.includes("अपशिष्ट")) {
-            setCurrentCategory("waste");
-            reply = currentLang === "te" ? "వ్యర్థ పదార్థాలు చూపించబడుతున్నాయి" : "Showing Farm Waste management.";
-          } 
-          // Universal AI Catch-all
-          else {
-            reply = `You asked: "${speechText}". As your Smart Crop AI, I am here to assist with all your farming and store queries!`;
+          setVoiceStatus("Thinking...");
+          const result = await askVoiceAssistant(speechText, currentLang);
+          if (result.error) {
+            setAssistantReply(result.error);
+            return;
           }
-
-          setAssistantReply(reply);
-          setVoiceStatus("");
+          if (result.category) setCurrentCategory(result.category);
+          setAssistantReply(result.reply || "I couldn't understand that question. Please try again.");
         } catch (err) {
-          console.error("Result processing error:", err);
+          console.error("Voice assistant error:", err);
+          setAssistantReply("The voice assistant could not process that question.");
+        } finally {
+          setVoiceStatus("");
         }
       };
 
-      recognition.onerror = () => {
-        // Silently catch and clear status to prevent any console clutter
-        setVoiceStatus("");
+      recognition.onerror = (event) => {
+        setVoiceStatus(
+          event.error === "not-allowed"
+            ? "Microphone access was denied. Allow microphone access and try again."
+            : `Voice recognition failed (${event.error}). Please try again.`
+        );
       };
 
       recognition.onend = () => {
-        setVoiceStatus("");
+        setVoiceStatus((status) => status === listeningMessage ? "" : status);
       };
 
       recognition.start();
@@ -615,9 +593,10 @@ export default function App() {
                     type="tel"
                     inputMode="numeric"
                     maxLength="10"
+                    pattern="[0-9]{10}"
                     placeholder="Enter 10-digit mobile number"
                     value={mobile}
-                    onChange={(e) => setMobile(e.target.value)}
+                    onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
                     required
                   />
                 </label>
@@ -630,23 +609,27 @@ export default function App() {
                     placeholder="At least 6 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    autoComplete={authMode === "login" ? "current-password" : "new-password"}
                     required
                   />
                 </label>
 
-                <button id="authSubmit" className="submit-btn" type="submit">
-                  {authMode === "login" ? t.login : t.register}
+                <button id="authSubmit" className="submit-btn" type="submit" disabled={authLoading}>
+                  {authLoading ? "Please wait..." : authMode === "login" ? t.login : t.register}
                 </button>
               </form>
 
-              {authMessage && <p className="auth-message">{authMessage}</p>}
+              {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
               <p className="switch-auth">
                 <span>
                   {authMode === "login" ? t.noAccount : t.haveAccount}
                 </span>
                 <button
                   onClick={() =>
-                    setAuthMode(authMode === "login" ? "register" : "login")
+                    {
+                      setAuthMode(authMode === "login" ? "register" : "login");
+                      setAuthMessage("");
+                    }
                   }
                 >
                   {authMode === "login" ? t.register : t.login}
@@ -803,11 +786,11 @@ export default function App() {
         <button
           className="voice-assistant-fab"
           onClick={handleVoiceAssistant}
+          disabled={voiceStatus === "Listening..." || voiceStatus === "Thinking..."}
         >
-          🎙️ Click to Speak
+          🎙️ {voiceStatus || "Click to Speak"}
         </button>
   
-        {/* 👉 IDI SCREEN MEEDA ANSWER CHUPINCHADANIKI CHALA MUKHYAM */}
         <div className="assistant-reply-box" style={{ marginTop: "10px", padding: "10px", background: "#e8f5e9", borderRadius: "5px" }}>
           <p>🤖 {assistantReply}</p>
         </div>

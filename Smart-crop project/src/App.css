@@ -230,6 +230,11 @@ body {
   cursor: pointer;
 }
 
+.submit-btn:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
 .switch-auth {
   margin-top: 1rem;
   font-size: 0.85rem;
@@ -541,6 +546,11 @@ body {
 
 .voice-assistant-fab:hover {
   background: #1b5e20;
+}
+
+.voice-assistant-fab:disabled {
+  cursor: wait;
+  opacity: 0.8;
 }
 
 /* Footer & Contact Details */

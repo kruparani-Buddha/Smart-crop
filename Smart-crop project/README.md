@@ -1,16 +1,35 @@
-# React + Vite
+# Smart Crop Store
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+## Run locally
 
-Currently, two official plugins are available:
+Use two terminals. Do not open `index.html` with VS Code Live Server: this is a Vite/React app and must be served by Vite.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+In the first terminal:
 
-## React Compiler
+```powershell
+Set-Location "Smart-crop project"
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Open the localhost URL printed by Vite (normally `http://localhost:5173`).
 
-## Expanding the Oxlint configuration
+In a second terminal:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```powershell
+Set-Location "Smart-crop-backend"
+npm start
+```
+
+The backend listens on port `5000` by default. Registration, login, and order storage also require a MongoDB instance; set `MONGO_URI` in the backend process environment to its connection string. The voice assistant API works without MongoDB.
+
+Voice input requires a browser that supports the Web Speech Recognition API (for example, Chrome) and microphone permission. Browser microphone access is normally limited to HTTPS or localhost.
+
+## Deployment configuration
+
+- Set `VITE_API_URL` for the frontend to the backend origin, without the `/api` suffix. The local default is `http://localhost:5000`.
+- Set `MONGO_URI`, `RAZORPAY_KEY_ID`, and `RAZORPAY_KEY_SECRET` in the backend environment. Keep the Razorpay secret out of frontend variables and source control.
+- The backend returns the public Razorpay key ID with each payment order; no payment key is hardcoded in the frontend.
+
+## Checks
+
+From `Smart-crop project`, run `npm run build` and `npm run lint`.
