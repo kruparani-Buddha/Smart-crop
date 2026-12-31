@@ -153,7 +153,7 @@ const productsData = {
       te: { title: "NPK 19-19-19 ఎరువులు", desc: "అన్ని రకాల పంటలకు సరిసమాన పోషకాలు." },
       hi: { title: "एनपीके 19-19-19 उर्वरक", desc: "सभी फसलों के लिए संतुलित पोषक तत्व।" }
     },
-    { id: "f2", price: 280, img: "/neem-oil.jpg",
+    { id: "f2", price: 280, img:  "/image.png",
       en: { title: "Neem Oil Pesticide (10000 PPM)", desc: "100% Organic pest control liquid." },
       te: { title: "వేప నూనె పురుగుమందు", desc: "100% సేంద్రీయ తెగుళ్ల నివారిణి." },
       hi: { title: "नीम तेल कीटनाशक", desc: "100% जैविक कीट नियंत्रण तरल।" }
@@ -396,7 +396,7 @@ export default function App() {
         }
 
         const options = {
-          key: order.key,
+          key: order.key || import.meta.env.VITE_RAZORPAY_KEY_ID,
           amount: order.amount,
           currency: order.currency,
           name: "Smart Crop Store",
