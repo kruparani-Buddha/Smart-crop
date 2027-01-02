@@ -155,12 +155,13 @@ app.post('/api/payment/create-order', async (req, res) => {
     const order = await razorpayInstance.orders.create(options);
     res.status(200).json({ ...order, key: process.env.RAZORPAY_KEY_ID });
   } catch (error) {
-  console.error('Payment order error:', error);
-  res.status(error?.statusCode || 500).json({
-    error: 'Failed to create Razorpay order',
-    details: error?.error?.description || error?.message || 'Unknown error',
-  });
-}
+    console.error('Payment order error:', error);
+    res.status(error?.statusCode || 500).json({
+      error: 'Failed to create Razorpay order',
+      details: error?.error?.description || error?.message || 'Unknown error',
+    });
+  }
+});
 
 // --- Checkout / Order API ---
 app.post('/api/orders/checkout', async (req, res) => {
